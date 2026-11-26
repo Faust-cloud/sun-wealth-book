@@ -231,9 +231,14 @@ main{padding:0 32px 120px}
 .printall .ptitle h1{font:400 48px var(--kai);margin:0;letter-spacing:.1em}
 .printall .noprint{position:sticky;top:56px;z-index:10;display:flex;justify-content:center;padding:12px 0}
 .printall .noprint button{padding:8px 18px;font:14px var(--sans);color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.08)}
+.navmask{display:none}
 @media (max-width:860px){
 .wrap{grid-template-columns:1fr}
 aside{position:fixed;top:48px;left:0;width:84vw;max-width:320px;z-index:19;transform:translateX(-105%);transition:transform .25s;box-shadow:6px 0 24px rgba(0,0,0,.08)}
+.navmask{display:block;position:fixed;inset:0;z-index:18;background:rgba(0,0,0,.32);opacity:0;pointer-events:none;transition:opacity .25s ease}
+html.dark .navmask{background:rgba(0,0,0,.52)}
+body.nav{overflow:hidden}
+body.nav .navmask{opacity:1;pointer-events:auto}
 body.nav aside{transform:none;visibility:visible;padding:16px 10px 60px 18px;overflow:auto}
 body.closed .wrap{grid-template-columns:1fr}
 .edge{display:none}
@@ -245,7 +250,7 @@ main{padding:0 22px 120px}
 @media print{
 @page{size:A5;margin:16mm 14mm 18mm}
 html.dark,html[data-theme]{--paper:#fff;--ink:#222;--ink2:#555;--mute:#999;--rule:#ddd;--accent:#9c3d2e;--hl:transparent}
-.bar,.prog,aside,.pager,.edge,.find,.pop,.more,.chap .end,.noprint{display:none!important}
+.bar,.prog,aside,.pager,.edge,.find,.pop,.more,.chap .end,.noprint,.navmask{display:none!important}
 .wrap{display:block;padding:0}
 main{padding:0}
 mark{background:none}
@@ -280,6 +285,7 @@ mark{background:none}
 <input id="q" placeholder="搜索">
 <div id="nav"></div>
 </aside>
+<div class="navmask" id="navmask"></div>
 <button class="edge" id="edge"></button>
 <main id="main"><p class="loading">正在载入…</p></main>
 </div>
@@ -565,7 +571,8 @@ $("#edge").title=open?"收起目录（快捷键 T）":"展开目录（快捷键 
 if(lsGet("sunbook:closed")==="1") document.body.classList.add("closed");
 $("#menu").onclick=toggleNav;
 $("#edge").onclick=toggleNav;
-// 手机上点正文区域收起目录抽屉
+// 手机上点遮罩或正文区域收起目录抽屉
+$("#navmask").onclick=()=>{document.body.classList.remove("nav");updEdge()};
 $("#main").addEventListener("click",()=>{if(mobile()&&document.body.classList.contains("nav")){document.body.classList.remove("nav");updEdge()}});
 matchMedia("(max-width:860px)").addEventListener("change",updEdge);
 updEdge();

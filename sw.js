@@ -1,6 +1,6 @@
 // 离线阅读：第一次打开时把页面和全部文字稿存进缓存，之后没网也能读
 // 每次打开都先用缓存里的版本，同时在后台取新版本；你更新了仓库，读者下一次打开就能看到
-const CACHE="sunbook-v2";
+const CACHE="sunbook-v3";
 const FILES=["./","./index.html","./data.js","./manifest.webmanifest","./icon.svg","./icon-180.png"];
 self.addEventListener("install",e=>{
 e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(u=>new Request(u,{cache:"reload"})))).then(()=>self.skipWaiting()));
