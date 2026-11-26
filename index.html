@@ -26,7 +26,7 @@ h.style.setProperty("--fsd",Math.max(-3,Math.min(6,parseInt(s.getItem("sunbook:f
 <meta name="twitter:title" content="财富自由革命之路">
 <meta name="twitter:description" content="孙宇晨《财富自由革命之路》145 期文字稿的网页阅读版。支持阅读进度记忆、划线笔记、多主题与字号调节，适合长文阅读。">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23b8860b'/><path d='M16 10c-2.5-1.8-5.5-2-8-1.6v14c2.5-.4 5.5-.2 8 1.6' fill='%23fff'/><path d='M16 10c2.5-1.8 5.5-2 8-1.6v14c-2.5-.4-5.5-.2-8 1.6' fill='%23ffffff' opacity='.6'/></svg>">
-<link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23b8860b'/><path d='M16 10c-2.5-1.8-5.5-2-8-1.6v14c2.5-.4 5.5-.2 8 1.6' fill='%23fff'/><path d='M16 10c2.5-1.8 5.5-2 8-1.6v14c-2.5-.4-5.5-.2-8 1.6' fill='%23ffffff' opacity='.6'/></svg>">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="财富自由">
@@ -229,6 +229,8 @@ main{padding:0 32px 120px}
 .printall .chap{padding-top:0}
 .printall .ptitle{text-align:center;padding:30vh 0}
 .printall .ptitle h1{font:400 48px var(--kai);margin:0;letter-spacing:.1em}
+.printall .noprint{position:sticky;top:56px;z-index:10;display:flex;justify-content:center;padding:12px 0}
+.printall .noprint button{padding:8px 18px;font:14px var(--sans);color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.08)}
 @media (max-width:860px){
 .wrap{grid-template-columns:1fr}
 aside{position:fixed;top:48px;left:0;width:84vw;max-width:320px;z-index:19;transform:translateX(-105%);transition:transform .25s;box-shadow:6px 0 24px rgba(0,0,0,.08)}
@@ -243,7 +245,7 @@ main{padding:0 22px 120px}
 @media print{
 @page{size:A5;margin:16mm 14mm 18mm}
 html.dark,html[data-theme]{--paper:#fff;--ink:#222;--ink2:#555;--mute:#999;--rule:#ddd;--accent:#9c3d2e;--hl:transparent}
-.bar,.prog,aside,.pager,.edge,.find,.pop,.more,.chap .end{display:none!important}
+.bar,.prog,aside,.pager,.edge,.find,.pop,.more,.chap .end,.noprint{display:none!important}
 .wrap{display:block;padding:0}
 main{padding:0}
 mark{background:none}
@@ -318,7 +320,10 @@ const PARTS=[
 ["卷十九","荐书与杂谈",[35,98,99,100,55,72,77],"",6]
 ];
 const sectHead=pi=>pi===0||PARTS[pi][4]!==PARTS[pi-1][4];
-const B=window.BOOK, U=window.URLS||[];
+const B=window.BOOK;
+const lsGet=(k,d=null)=>{try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,String(v));return true}catch(e){return false}};
+const lsJSON=(k,d)=>{try{const v=lsGet(k);return v?JSON.parse(v):d}catch(e){return d}};
 const ORDER=PARTS.flatMap(p=>p[2].map(n=>n-1));
 const partOf=i=>PARTS.findIndex(p=>p[2].includes(i));
 const SQ=n=>String(ORDER.indexOf(+n-1)+1);
@@ -339,16 +344,16 @@ if(buf){ if(out.length && buf.length<60) out[out.length-1]+=buf; else out.push(b
 });
 return out;
 }
-const chars=B.reduce((a,e)=>a+e.x.length,0);
-// 搜索用的小写文本：正文按显示时的分段处理过，命中数才和正文里的高亮对得上
-const LT=B.map(e=>e.t.toLowerCase()), LX=B.map(e=>paras(e.x).join("\n").toLowerCase());
+// 搜索用的小写文本：懒加载，首次搜索时才按显示时的分段规则构建，避免冷启动阻塞首屏
+let LT=null, LX=null;
+function ensureIdx(){if(!LX){LT=B.map(e=>e.t.toLowerCase()); LX=B.map(e=>paras(e.x).join("\n").toLowerCase())}}
 /* ---------- read state ---------- */
 // 已读章节与每章阅读位置（按原始期号存）
-let READ=new Set(JSON.parse(localStorage.getItem("sunbook:read")||"[]"));
+let READ=new Set((a=>Array.isArray(a)?a:[])(lsJSON("sunbook:read",[])));
 const posKey=n=>"sunbook:pos:"+n;
 function markRead(n){
 if(READ.has(n)) return;
-READ.add(n); localStorage.setItem("sunbook:read",JSON.stringify([...READ]));
+READ.add(n); lsSet("sunbook:read",JSON.stringify([...READ]));
 const a=document.querySelector(`.ep[data-n="${n}"]`); if(a) a.classList.add("done");
 const pi=partOf(+n), pr=document.querySelector(`.part[data-p="${pi}"] .pr`); if(pr) pr.textContent=partStat(pi);
 }
@@ -360,6 +365,7 @@ let OPEN=new Set(), lastPart=-1;
 function partStat(pi){const ns=PARTS[pi][2];return `${ns.filter(n=>READ.has(B[n-1].n)).length}/${ns.length}`}
 function buildNav(filter){
 const f=(filter||"").trim(), prevQ=Q; Q=f;
+if(f) ensureIdx();
 let h="", tot=0, eps_n=0;
 PARTS.forEach((p,pi)=>{
 const fl=f.toLowerCase(), eps=p[2].map(n=>B[n-1]).filter(e=>!f||LT[+e.n-1].includes(fl)||LX[+e.n-1].includes(fl));
@@ -404,7 +410,7 @@ const on=$(".ep.on"); if(on && on.offsetParent) on.scrollIntoView({block:"neares
 }
 /* ---------- views ---------- */
 function cover(){
-const last=localStorage.getItem("sunbook:last");
+const last=lsGet("sunbook:last");
 let toc="";
 PARTS.forEach((p,pi)=>{
 if(sectHead(pi)){const s=SECTS[p[4]];toc+=`<div class="sh"><b>${s[0]}</b><span>${s[1]}</span></div>`}
@@ -455,10 +461,10 @@ $("#main").innerHTML=chapterHTML(i,Q)+`<div style="max-width:var(--col);margin:0
 ${prev?`<a href="#/${prev.n}"><small>上一章</small><span>${esc(split(prev.t).title)}</span></a>`:"<span></span>"}
 ${next?`<a class="nx" href="#/${next.n}"><small>下一章</small><span>${esc(split(next.t).title)}</span></a>`:`<a class="nx" href="#/"><small>全书完</small><span>回到封面</span></a>`}
 </nav></div>`;
-localStorage.setItem("sunbook:last",B[i].n);
+lsSet("sunbook:last",B[i].n);
 document.title=`${SQ(B[i].n)} ${split(B[i].t).title} · 财富自由革命之路`;
 // 回到上次读到的位置；搜索跳转或从笔记跳回时以那个位置为准
-const sp=(Q||JUMP)?0:(+localStorage.getItem(posKey(B[i].n))||0), H=document.documentElement;
+const sp=(Q||JUMP)?0:(+lsGet(posKey(B[i].n))||0), H=document.documentElement;
 window.scrollTo(0,sp>0&&sp<.98?sp*(H.scrollHeight-H.clientHeight):0); prog(); findBox();
 applyNotes();
 if(JUMP){const s=document.querySelector(`.hl[data-id="${JUMP}"]`); JUMP=null;
@@ -477,12 +483,13 @@ mark();
 }
 function printAll(){
 const box=document.createElement("div"); box.className="printall";
-let h=`<div class="ptitle"><h1>财富自由革命之路</h1><p style="color:var(--mute);letter-spacing:.3em">孙宇晨 · 全集文字稿</p></div>`;
+let h=`<div class="noprint"><button id="exitprint">← 返回阅读</button></div><div class="ptitle"><h1>财富自由革命之路</h1><p style="color:var(--mute);letter-spacing:.3em">孙宇晨 · 全集文字稿</p></div>`;
 for(const i of ORDER) h+=chapterHTML(i);
 box.innerHTML=h;
 const main=$("#main");
 main.innerHTML=""; main.appendChild(box);
-// 等打印框关掉再换回原页面；有的浏览器 print() 不会停下来等，所以靠 afterprint
+$("#exitprint").onclick=route;
+// 等打印框关掉再换回原页面；有的浏览器 print() 不会停下来等，所以靠 afterprint，顶部也留手动返回按钮兜底
 addEventListener("afterprint",()=>route(),{once:true});
 setTimeout(()=>window.print(),300);
 }
@@ -490,7 +497,7 @@ window.printAll=printAll;
 /* ---------- chrome ---------- */
 // 阅读位置不必每次滚动都写：停下 300ms 再存，换章或离开页面时立刻存
 let POS=null, PT=0;
-function savePos(){clearTimeout(PT); if(POS){localStorage.setItem(posKey(POS[0]),POS[1]); POS=null}}
+function savePos(){clearTimeout(PT); if(POS){lsSet(posKey(POS[0]),POS[1]); POS=null}}
 addEventListener("pagehide",savePos);
 document.addEventListener("visibilitychange",()=>{if(document.hidden) savePos()});
 function prog(){const h=document.documentElement, room=h.scrollHeight-h.clientHeight;const p=room>0?h.scrollTop/room:1;$("#prog").style.width=(Math.min(1,Math.max(0,p))*100)+"%";
@@ -547,7 +554,7 @@ $("#home").onclick=()=>{location.hash="#/"};
 const mobile=()=>matchMedia("(max-width:860px)").matches;
 function toggleNav(){
 if(mobile()) document.body.classList.toggle("nav");
-else { const c=document.body.classList.toggle("closed"); localStorage.setItem("sunbook:closed",c?"1":"0") }
+else { const c=document.body.classList.toggle("closed"); lsSet("sunbook:closed",c?"1":"0") }
 updEdge();
 }
 function updEdge(){
@@ -555,7 +562,7 @@ const open=mobile()?document.body.classList.contains("nav"):!document.body.class
 $("#edge").textContent=open?"‹":"›";
 $("#edge").title=open?"收起目录（快捷键 T）":"展开目录（快捷键 T）";
 }
-if(localStorage.getItem("sunbook:closed")==="1") document.body.classList.add("closed");
+if(lsGet("sunbook:closed")==="1") document.body.classList.add("closed");
 $("#menu").onclick=toggleNav;
 $("#edge").onclick=toggleNav;
 // 手机上点正文区域收起目录抽屉
@@ -572,17 +579,17 @@ if(t[0]==="paper"||t[0]==="dark") h.removeAttribute("data-theme"); else h.datase
 document.querySelectorAll("#themes button").forEach(b=>b.classList.toggle("on",b.dataset.th===t[0]));
 // 手机状态栏那一条的颜色跟着配色走
 document.querySelector('meta[name="theme-color"]').content=t[2];
-localStorage.setItem("sunbook:theme",t[0]);
+lsSet("sunbook:theme",t[0]);
 // 目录是可滚动的粘性区域，有的浏览器换色后不重画背景，这里强制重画一次，并保留滚动位置
 const sd=document.getElementById("side");
 if(sd){const st=sd.scrollTop; sd.style.display="none"; void sd.offsetHeight; sd.style.display=""; sd.scrollTop=st}
 }
-setTheme(localStorage.getItem("sunbook:theme")||(localStorage.getItem("sunbook:dark")==="1"||matchMedia("(prefers-color-scheme:dark)").matches?"dark":"paper"));
+setTheme(lsGet("sunbook:theme")||(lsGet("sunbook:dark")==="1"||matchMedia("(prefers-color-scheme:dark)").matches?"dark":"paper"));
 $("#themes").addEventListener("click",ev=>{const b=ev.target.closest("button"); if(b){ev.stopPropagation(); setTheme(b.dataset.th)}});
-function nextTheme(){const k=localStorage.getItem("sunbook:theme")||"paper", i=THEMES.findIndex(x=>x[0]===k); setTheme(THEMES[(i+1)%THEMES.length][0])}
+function nextTheme(){const k=lsGet("sunbook:theme","paper"), i=THEMES.findIndex(x=>x[0]===k); setTheme(THEMES[(i+1)%THEMES.length][0])}
 // 字号：在默认字号上加减，范围 -3 到 +6，单位 px
-let FSD=parseInt(localStorage.getItem("sunbook:fsd")||"0",10)||0;
-function setFsd(d){FSD=Math.max(-3,Math.min(6,d)); document.documentElement.style.setProperty("--fsd",FSD+"px"); $("#fsv").textContent=FSD>0?"+"+FSD:FSD===0?"默认":FSD; localStorage.setItem("sunbook:fsd",FSD)}
+let FSD=parseInt(lsGet("sunbook:fsd","0"),10)||0;
+function setFsd(d){FSD=Math.max(-3,Math.min(6,d)); document.documentElement.style.setProperty("--fsd",FSD+"px"); $("#fsv").textContent=FSD>0?"+"+FSD:FSD===0?"默认":FSD; lsSet("sunbook:fsd",FSD)}
 setFsd(FSD);
 $("#fsm").onclick=ev=>{ev.stopPropagation(); setFsd(FSD-1)};
 $("#fsp").onclick=ev=>{ev.stopPropagation(); setFsd(FSD+1)};
@@ -595,8 +602,8 @@ if(ev.key==="-"||ev.key==="_") setFsd(FSD-1);
 if(ev.key==="n"||ev.key==="N") location.hash="#/notes";
 });
 /* ---------- 划线与笔记 ---------- */
-let NOTES=JSON.parse(localStorage.getItem("sunbook:notes")||"[]"), JUMP=null, PEND=null, EDITING=false, LR=null;
-function saveNotes(){localStorage.setItem("sunbook:notes",JSON.stringify(NOTES));updNcount()}
+let NOTES=(a=>Array.isArray(a)?a:[])(lsJSON("sunbook:notes",[])), JUMP=null, PEND=null, EDITING=false, LR=null;
+function saveNotes(){lsSet("sunbook:notes",JSON.stringify(NOTES));updNcount()}
 function updNcount(){$("#ncount").textContent=NOTES.length?" "+NOTES.length:""}
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const bodyPs=()=>[...document.querySelectorAll(".chap .body p")];
@@ -769,8 +776,8 @@ else if(d.x==="md"){ if(!NOTES.length) return flashBtn(b,"还没有划线"); dow
 else if(d.x==="copy"){ if(!NOTES.length) return flashBtn(b,"还没有划线"); navigator.clipboard.writeText(toMD()).then(()=>flashBtn(b,"已复制"),()=>flashBtn(b,"复制失败")) }
 else if(d.x==="bak"){
 // v2 起备份里也带上已读章节、每章读到的位置和上次读到哪一章
-const pos={}; for(let k=0;k<localStorage.length;k++){const key=localStorage.key(k); if(key.startsWith("sunbook:pos:")) pos[key.slice(12)]=localStorage.getItem(key)}
-const j=JSON.stringify({v:2,notes:NOTES,read:[...READ],last:localStorage.getItem("sunbook:last"),pos});
+const pos={}; try{for(let k=0;k<localStorage.length;k++){const key=localStorage.key(k); if(key&&key.startsWith("sunbook:pos:")) pos[key.slice(12)]=localStorage.getItem(key)}}catch(e){}
+const j=JSON.stringify({v:2,notes:NOTES,read:[...READ],last:lsGet("sunbook:last"),pos});
 download(`财富自由革命之路-备份-${fmtd(Date.now())}.json`,j,"application/json");
 // 有的页面不允许下载，所以同时把备份内容摆出来，复制粘贴也能搬
 const bx=$("#bakbox"); bx.hidden=false;
@@ -790,16 +797,27 @@ function restoreFrom(txt){
 let o; try{o=JSON.parse(txt)}catch(e){o=null}
 const list=o&&Array.isArray(o.notes)?o.notes:null;
 if(!list){ const m=$("#resmsg"); if(m) m.textContent="这段内容不是有效的备份，请确认完整复制了。"; return }
-const ids=new Set(NOTES.map(z=>z.id)); let k=0;
-// 只收结构完整、章节存在的条目；id 会拼进属性里，只允许字母和数字
-list.forEach(z=>{if(z&&typeof z.id==="string"&&/^[a-z0-9]+$/i.test(z.id)&&typeof z.text==="string"&&B[+z.n-1]&&B[+z.n-1].n===z.n&&!ids.has(z.id)){NOTES.push(z);ids.add(z.id);k++}});
+const byId=new Map(NOTES.map(z=>[z.id,z])); let k=0, u=0;
+const nn=(v,d)=>Number.isInteger(v)&&v>=0?v:d;
+// 只收结构完整、章节存在的条目；id 会拼进属性里，只允许字母和数字；同 id 若备份里补充/修改了笔记则同步更新
+list.forEach(z=>{
+if(!z||typeof z.id!=="string"||!/^[a-z0-9]+$/i.test(z.id)||typeof z.text!=="string"||!B[+z.n-1]||B[+z.n-1].n!==z.n) return;
+const note=typeof z.note==="string"?z.note:"", t=Number.isFinite(+z.t)&&+z.t>0?+z.t:Date.now();
+const cur=byId.get(z.id);
+if(!cur){
+const item={id:z.id,n:z.n,p:nn(z.p,0),s:nn(z.s,0),p2:nn(z.p2,nn(z.p,0)),e:nn(z.e,0),text:z.text,note,t};
+NOTES.push(item); byId.set(item.id,item); k++;
+} else if(note&&note!==cur.note&&(!cur.note||t>=(cur.t||0))){
+cur.note=note; cur.t=Math.max(cur.t||0,t); u++;
+}
+});
 // 已读章节取并集；阅读位置和"上次读到"只补本机没有的，不覆盖
 if(Array.isArray(o.read)) o.read.forEach(n=>{if(typeof n==="string"&&B[+n-1]&&B[+n-1].n===n) READ.add(n)});
-localStorage.setItem("sunbook:read",JSON.stringify([...READ]));
-if(o.pos&&typeof o.pos==="object") for(const n in o.pos){if(B[+n-1]&&B[+n-1].n===n&&!localStorage.getItem(posKey(n))) localStorage.setItem(posKey(n),String(+o.pos[n]||0))}
-if(typeof o.last==="string"&&B[+o.last-1]&&B[+o.last-1].n===o.last&&!localStorage.getItem("sunbook:last")) localStorage.setItem("sunbook:last",o.last);
+lsSet("sunbook:read",JSON.stringify([...READ]));
+if(o.pos&&typeof o.pos==="object") for(const n in o.pos){if(B[+n-1]&&B[+n-1].n===n&&!lsGet(posKey(n))) lsSet(posKey(n),String(+o.pos[n]||0))}
+if(typeof o.last==="string"&&B[+o.last-1]&&B[+o.last-1].n===o.last&&!lsGet("sunbook:last")) lsSet("sunbook:last",o.last);
 saveNotes(); buildNav(Q); notesView();
-const bx=$("#bakbox"); bx.hidden=false; bx.textContent=`已恢复 ${k} 条新划线，现在一共 ${NOTES.length} 条。`;
+const bx=$("#bakbox"); bx.hidden=false; bx.textContent=`已恢复 ${k} 条新划线${u?`，更新 ${u} 条笔记`:""}，现在一共 ${NOTES.length} 条。`;
 }
 $("#main").addEventListener("change",ev=>{
 if(ev.target.id!=="resf"||!ev.target.files[0]) return;
