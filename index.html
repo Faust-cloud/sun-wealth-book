@@ -377,8 +377,8 @@ PARTS.forEach((p,pi)=>{
 const fl=f.toLowerCase(), eps=p[2].map(n=>B[n-1]).filter(e=>!f||LT[+e.n-1].includes(fl)||LX[+e.n-1].includes(fl));
 if(!eps.length) return;
 let hc=0, rows="";
-eps.forEach(e=>{const c=f?count(LX[+e.n-1],fl)+count(split(e.t).title.toLowerCase(),fl):0; hc+=c; eps_n++;
-rows+=`<a class="ep${READ.has(e.n)?" done":""}" data-n="${e.n}" href="#/${e.n}" title="${esc(e.t).replace(/"/g,"&quot;")}"><i>${SQ(e.n)}</i><span class="tt">${esc(split(e.t).title)}</span>${c?`<em class="hits">${c}</em>`:""}</a>`});
+eps.forEach(e=>{const c=f?count(LX[+e.n-1],fl)+count(LT[+e.n-1],fl):0; hc+=c; eps_n++;
+rows+=`<a class="ep${READ.has(e.n)?" done":""}" data-n="${e.n}" href="#/${e.n}" title="${esc(e.t).replace(/"/g,"&quot;")}"><i>${SQ(e.n)}</i><span class="tt">${esc(f?e.t:split(e.t).title)}</span>${c?`<em class="hits">${c}</em>`:""}</a>`});
 tot+=hc;
 const open=f||OPEN.has(pi);
 if(!f&&sectHead(pi)){const s=SECTS[p[4]];h+=`<div class="sect">${s[0]}<span>${s[1]}</span></div>`}
@@ -390,7 +390,7 @@ $("#nav").innerHTML=h?sum+h:`<p class="qsum">没有找到</p>`;
 if(f!==prevQ){
 const fl=f.toLowerCase();
 if(CUR>=0&&f&&(LT[CUR].includes(fl)||LX[CUR].includes(fl))) chapter(CUR);
-else{document.querySelectorAll(".chap mark").forEach(m=>m.replaceWith(...m.childNodes)); MK=[]; $("#find").classList.remove("show")}
+else{clearMarks(); $("#find").classList.remove("show")}
 }
 mark();
 }
@@ -441,7 +441,7 @@ const e=B[i], n=i+1, p=PARTS[partOf(n)], s=split(e.t);
 const body=paras(e.x).map(t=>`<p>${hl(t,q)}</p>`).join("");
 return `<article class="chap">
 <div class="crumb">${SECTS[p[4]][0]} · ${p[0]} ${p[1]} · 第 ${SQ(e.n)} 章${s.tag?` · ${esc(s.tag)}`:""}</div>
-<h2>${hl(s.title,q)}</h2>
+<h2>${hl(q?e.t:s.title,q)}</h2>
 <div class="body">${body}</div>
 </article>`;
 }
@@ -510,9 +510,14 @@ function prog(){const h=document.documentElement, room=h.scrollHeight-h.clientHe
 // 打印全书时 CUR 不变但正文被替换，避免误记；搜索跳转时停在命中处，不算阅读位置
 if(CUR>=0&&!document.querySelector(".printall")){const n=B[CUR].n; if(!Q){POS=[n,p.toFixed(3)]; clearTimeout(PT); PT=setTimeout(savePos,300)} if(p>=.9) markRead(n)}
 }
+function clearMarks(){
+document.querySelectorAll(".chap mark").forEach(m=>m.replaceWith(...m.childNodes)); MK=[];
+const title=$("#main > .chap h2");
+if(title&&CUR>=0) title.textContent=split(B[CUR].t).title;
+}
 function clearFind(){
 Q=""; $("#q").value=""; $("#find").classList.remove("show");
-document.querySelectorAll(".chap mark").forEach(m=>m.replaceWith(...m.childNodes)); MK=[];
+clearMarks();
 buildNav("");
 }
 $("#fnext").onclick=()=>gotoMark(MI+1);
@@ -610,7 +615,17 @@ if(ev.key==="n"||ev.key==="N") location.hash="#/notes";
 });
 /* ---------- 划线与笔记 ---------- */
 let NOTES=(a=>Array.isArray(a)?a:[])(lsJSON("sunbook:notes",[])), JUMP=null, PEND=null, EDITING=false, LR=null;
-function saveNotes(){lsSet("sunbook:notes",JSON.stringify(NOTES));updNcount()}
+// t 是原始划线时间。旧备份没有 updatedAt，同时间冲突保留本机内容。
+const modified=x=>Number.isFinite(x.updatedAt)&&x.updatedAt>0?x.updatedAt:(+x.t||0);
+function saveNotes(next){
+if(!lsSet("sunbook:notes",JSON.stringify(next))){
+const msg="保存失败，请检查浏览器存储空间或权限后重试。本次笔记改动未保存。";
+const el=$("#resmsg");
+if(el&&!EDITING) el.textContent=msg; else alert(msg);
+return false;
+}
+NOTES=next; updNcount(); return true;
+}
 function updNcount(){$("#ncount").textContent=NOTES.length?" "+NOTES.length:""}
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const bodyPs=()=>[...document.querySelectorAll(".chap .body p")];
@@ -682,12 +697,16 @@ setTimeout(()=>{const t=$("#nta"); t.focus(); t.setSelectionRange(t.value.length
 }
 function saveNote(id){
 const x=NOTES.find(z=>z.id===id); if(!x) return;
-x.note=$("#nta").value.trim(); saveNotes();
-document.querySelectorAll(`.hl[data-id="${id}"]`).forEach(s=>s.classList.toggle("has-note",!!x.note));
+const note=$("#nta").value.trim();
+if(note!==x.note){
+const edited={...x,note,updatedAt:Math.max(Date.now(),modified(x)+1)};
+if(!saveNotes(NOTES.map(z=>z===x?edited:z))) return;
+}
+document.querySelectorAll(`.hl[data-id="${id}"]`).forEach(s=>s.classList.toggle("has-note",!!note));
 hidePop(); if(location.hash.startsWith("#/notes")) notesView(true);
 }
 function delNote(id){
-NOTES=NOTES.filter(z=>z.id!==id); saveNotes();
+if(!saveNotes(NOTES.filter(z=>z.id!==id))) return;
 document.querySelectorAll(`.hl[data-id="${id}"]`).forEach(s=>s.replaceWith(...s.childNodes));
 hidePop(); if(location.hash.startsWith("#/notes")) notesView(true);
 }
@@ -711,7 +730,7 @@ else{hidePop(); document.querySelectorAll(`.hl[data-id="${old.id}"]`).forEach(s=
 return;
 }
 const x={id:nid(),n:B[CUR].n,p:PEND.p,s:PEND.s,p2:PEND.p2,e:PEND.e,text:PEND.text,note:"",t:Date.now()};
-NOTES.push(x); saveNotes();
+if(!saveNotes([...NOTES,x])) return;
 (locate(x,bodyPs())||[]).forEach(([p,s,e])=>wrap(p,s,e,x));
 getSelection().removeAllRanges();
 if(a==="hlnote") editNote(x.id); else hidePop();
@@ -804,7 +823,8 @@ function restoreFrom(txt){
 let o; try{o=JSON.parse(txt)}catch(e){o=null}
 const list=o&&Array.isArray(o.notes)?o.notes:null;
 if(!list){ const m=$("#resmsg"); if(m) m.textContent="这段内容不是有效的备份，请确认完整复制了。"; return }
-const byId=new Map(NOTES.map(z=>[z.id,z])); let k=0, u=0;
+const next=NOTES.map(z=>({...z}));
+const byId=new Map(next.map(z=>[z.id,z])); let k=0,u=0,kept=0;
 const nn=(v,d)=>Number.isInteger(v)&&v>=0?v:d;
 // 只收结构完整、章节存在的条目；id 会拼进属性里，只允许字母和数字；同 id 若备份里补充/修改了笔记则同步更新
 list.forEach(z=>{
@@ -813,18 +833,30 @@ const note=typeof z.note==="string"?z.note:"", t=Number.isFinite(+z.t)&&+z.t>0?+
 const cur=byId.get(z.id);
 if(!cur){
 const item={id:z.id,n:z.n,p:nn(z.p,0),s:nn(z.s,0),p2:nn(z.p2,nn(z.p,0)),e:nn(z.e,0),text:z.text,note,t};
-NOTES.push(item); byId.set(item.id,item); k++;
-} else if(note&&note!==cur.note&&(!cur.note||t>=(cur.t||0))){
-cur.note=note; cur.t=Math.max(cur.t||0,t); u++;
-}
+if(modified(z)>t) item.updatedAt=modified(z);
+next.push(item); byId.set(item.id,item); k++;
+} else if(modified(z)>modified(cur)&&(note||z.updatedAt)){
+if(cur.note!==note) u++;
+cur.note=note; cur.updatedAt=modified(z);
+} else if(cur.note!==note) kept++;
 });
-// 已读章节取并集；阅读位置和"上次读到"只补本机没有的，不覆盖
-if(Array.isArray(o.read)) o.read.forEach(n=>{if(typeof n==="string"&&B[+n-1]&&B[+n-1].n===n) READ.add(n)});
-lsSet("sunbook:read",JSON.stringify([...READ]));
-if(o.pos&&typeof o.pos==="object") for(const n in o.pos){if(B[+n-1]&&B[+n-1].n===n&&!lsGet(posKey(n))) lsSet(posKey(n),String(+o.pos[n]||0))}
-if(typeof o.last==="string"&&B[+o.last-1]&&B[+o.last-1].n===o.last&&!lsGet("sunbook:last")) lsSet("sunbook:last",o.last);
-saveNotes(); buildNav(Q); notesView();
-const bx=$("#bakbox"); bx.hidden=false; bx.textContent=`已恢复 ${k} 条新划线${u?`，更新 ${u} 条笔记`:""}，现在一共 ${NOTES.length} 条。`;
+// 先保存笔记。进度分键写入，部分失败时明确提示，可重复导入补齐。
+if(!saveNotes(next)) return;
+let complete=true;
+const read=new Set(READ);
+if(Array.isArray(o.read)) o.read.forEach(n=>{if(typeof n==="string"&&B[+n-1]?.n===n) read.add(n)});
+if(read.size!==READ.size){
+if(lsSet("sunbook:read",JSON.stringify([...read]))) READ=read;
+else complete=false;
+}
+if(o.pos&&typeof o.pos==="object") for(const n in o.pos){
+if(B[+n-1]?.n===n&&!lsGet(posKey(n))&&!lsSet(posKey(n),String(+o.pos[n]||0))) complete=false;
+}
+if(typeof o.last==="string"&&B[+o.last-1]?.n===o.last&&!lsGet("sunbook:last")&&!lsSet("sunbook:last",o.last)) complete=false;
+buildNav(Q); notesView();
+const bx=$("#bakbox"); bx.hidden=false;
+bx.textContent=`已恢复 ${k} 条新划线${u?`，更新 ${u} 条笔记`:""}${kept?`，保留 ${kept} 条本机笔记`:""}，现在一共 ${NOTES.length} 条。`;
+if(!complete) bx.textContent+="部分阅读进度保存失败，请检查存储空间后重新导入。";
 }
 $("#main").addEventListener("change",ev=>{
 if(ev.target.id!=="resf"||!ev.target.files[0]) return;
