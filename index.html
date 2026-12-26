@@ -91,7 +91,28 @@ body.barhide aside{top:0;height:100vh}
 .bar .sp{flex:1}
 .more{position:fixed;top:44px;right:14px;z-index:30;display:none;min-width:150px;padding:6px 0;background:var(--paper);
 border:1px solid var(--rule);border-radius:6px;box-shadow:0 6px 24px rgba(0,0,0,.08);font:14px var(--sans)}
+.more{max-height:calc(100vh - 58px);max-height:calc(100dvh - 58px);overflow:auto;overscroll-behavior:contain;width:min(276px,calc(100vw - 28px))}
 .more.show{display:block}
+.more .format{border-top:1px solid var(--rule);padding:8px 12px}
+.format fieldset{display:flex;align-items:center;gap:4px;margin:0;padding:4px 0;border:0;min-width:0}
+.format fieldset>span{width:42px;color:var(--mute);padding-left:4px;font-size:13px}
+.more .format button{display:block;padding:8px 2px;flex:1;text-align:center;border-radius:5px;font-size:13px}
+.more .format button[aria-pressed=true]{background:var(--ink2);color:var(--paper)}
+.more #resetType{color:var(--accent);font-size:13px;border-bottom:1px solid var(--rule)}
+.snip{display:block;text-align:left;width:100%;padding:5px 8px 6px 20px;font:12.5px/1.65 var(--sans);color:var(--ink2);overflow-wrap:anywhere}
+.snip:hover,.snip:focus-visible{background:var(--paper)}
+.snip mark{color:var(--accent);font-weight:600}
+.snip + .ep{margin-top:7px}
+.ep .tt{overflow-wrap:anywhere}
+.sourceHit{background:var(--hl);border-bottom:1px solid var(--accent)}
+@media screen{
+html[data-face=sans] .chap .body{font-family:var(--sans)}
+html[data-face=kai] .chap .body{font-family:var(--kai)}
+html[data-spacing=tight]{--leading:1.65}
+html[data-spacing=loose]{--leading:2.35}
+html[data-width=narrow]{--measure:28em;--inset:9vw}
+html[data-width=wide]{--measure:41em;--inset:4vw}
+}
 .more button{display:flex;justify-content:space-between;width:100%;padding:9px 16px;color:var(--ink2);text-align:left}
 .more button:hover{background:var(--side);color:var(--ink)}
 .more button span{color:var(--mute);font-size:12px}
@@ -186,11 +207,11 @@ main{padding:0 32px 120px}
 .toc .sh p{display:none}
 .note{font:12px/1.9 var(--sans);color:var(--mute);margin-top:40px;padding-top:16px;border-top:1px solid var(--rule)}
 /* 正文 */
-.chap{max-width:var(--col);margin:0 auto;padding:10vh 0 0}
+.chap{max-width:var(--measure,var(--col));margin:0 auto;padding:10vh 0 0}
 .chap .crumb{font:12.5px var(--sans);color:var(--mute);letter-spacing:.06em}
 .chap h2{font:400 clamp(26px,3.2vw,34px)/1.45 var(--kai);margin:14px 0 0;letter-spacing:.02em;color:var(--accent)}
 .chap h2::after{content:"";display:block;width:28px;height:1px;background:var(--accent);opacity:.5;margin:22px 0 44px}
-.chap .body p{font-size:calc(var(--fs) + var(--fsd,0px));line-height:2;margin:0 0 1.1em;text-align:justify;text-indent:2em;letter-spacing:.01em}
+.chap .body p{font-size:calc(var(--fs) + var(--fsd,0px));line-height:var(--leading,2);margin:0 0 1.1em;text-align:justify;text-indent:2em;letter-spacing:.01em}
 .chap .body p:first-child{text-indent:0}
 .chap .end{margin:48px 0 0;font:12.5px var(--sans);color:var(--mute);display:flex;gap:18px}
 .chap .end a,.chap .end button{color:var(--mute);font-size:12.5px}
@@ -238,11 +259,13 @@ aside{position:fixed;top:48px;left:0;width:84vw;max-width:320px;z-index:19;trans
 .navmask{display:block;position:fixed;inset:0;z-index:18;background:rgba(0,0,0,.32);opacity:0;pointer-events:none;transition:opacity .25s ease}
 html.dark .navmask{background:rgba(0,0,0,.52)}
 body.nav{overflow:hidden}
+body.nav .find{display:none}
 body.nav .navmask{opacity:1;pointer-events:auto}
 body.nav aside{transform:none;visibility:visible;padding:16px 10px 60px 18px;overflow:auto}
 body.closed .wrap{grid-template-columns:1fr}
 .edge{display:none}
 main{padding:0 22px 120px}
+main:has(> .chap){padding-inline:var(--inset,22px)}
 .cover{padding-top:9vh}
 .chap{padding-top:6vh}
 :root{--fs:17.5px}
@@ -273,6 +296,8 @@ mark{background:none}
 <button id="notesbtn">我的笔记<span id="ncount"></span></button>
 <div class="themes" id="themes"></div>
 <div class="fsz"><span>字号</span><button id="fsm" title="缩小（-）">A−</button><b id="fsv"></b><button id="fsp" title="放大（+）">A＋</button></div>
+<div class="format" id="format"></div>
+<button id="resetType">恢复默认排版</button>
 <button id="printall">整本存为 PDF</button>
 </div>
 <div class="prog" id="prog"></div>
@@ -351,8 +376,8 @@ if(buf){ if(out.length && buf.length<60) out[out.length-1]+=buf; else out.push(b
 return out;
 }
 // 搜索用的小写文本：懒加载，首次搜索时才按显示时的分段规则构建，避免冷启动阻塞首屏
-let LT=null, LX=null;
-function ensureIdx(){if(!LX){LT=B.map(e=>e.t.toLowerCase()); LX=B.map(e=>paras(e.x).join("\n").toLowerCase())}}
+let LT=null, LX=null, ORIGINAL=null;
+function ensureIdx(){if(!LX){LT=B.map(e=>e.t.toLowerCase()); ORIGINAL=B.map(e=>paras(e.x).join("\n")); LX=ORIGINAL.map(t=>t.toLowerCase())}}
 /* ---------- read state ---------- */
 // 已读章节与每章阅读位置（按原始期号存）
 let READ=new Set((a=>Array.isArray(a)?a:[])(lsJSON("sunbook:read",[])));
@@ -369,6 +394,19 @@ const count=(s,q)=>{if(!q) return 0;let c=0,i=0;while((i=s.indexOf(q,i))!==-1){c
 /* ---------- nav ---------- */
 let OPEN=new Set(), lastPart=-1;
 function partStat(pi){const ns=PARTS[pi][2];return `${ns.filter(n=>READ.has(B[n-1].n)).length}/${ns.length}`}
+// 每章预览前两处正文，跳转序号包括标题命中。
+function snippets(e,q){
+  const i=+e.n-1, text=ORIGINAL[i], lower=LX[i];
+  let cursor=0, index=count(LT[i],q), html="";
+  for(let j=0;j<2;j++){
+    const k=lower.indexOf(q,cursor); if(k<0) break;
+    cursor=k+q.length;
+    const a=Math.max(0,k-15), b=Math.min(text.length,cursor+23);
+    const preview=(a?"…":"")+esc(text.slice(a,k))+"<mark>"+esc(text.slice(k,cursor))+"</mark>"+esc(text.slice(cursor,b))+(b<text.length?"…":"");
+    html+=`<button class="snip" data-n="${e.n}" data-hit="${index++}">${preview}</button>`;
+  }
+  return html;
+}
 function buildNav(filter){
 const f=(filter||"").trim(), prevQ=Q; Q=f;
 if(f) ensureIdx();
@@ -378,7 +416,7 @@ const fl=f.toLowerCase(), eps=p[2].map(n=>B[n-1]).filter(e=>!f||LT[+e.n-1].inclu
 if(!eps.length) return;
 let hc=0, rows="";
 eps.forEach(e=>{const c=f?count(LX[+e.n-1],fl)+count(LT[+e.n-1],fl):0; hc+=c; eps_n++;
-rows+=`<a class="ep${READ.has(e.n)?" done":""}" data-n="${e.n}" href="#/${e.n}" title="${esc(e.t).replace(/"/g,"&quot;")}"><i>${SQ(e.n)}</i><span class="tt">${esc(f?e.t:split(e.t).title)}</span>${c?`<em class="hits">${c}</em>`:""}</a>`});
+rows+=`<a class="ep${READ.has(e.n)?" done":""}" data-n="${e.n}" href="#/${e.n}" title="${esc(e.t).replace(/"/g,"&quot;")}"><i>${SQ(e.n)}</i><span class="tt">${esc(f?e.t:split(e.t).title)}</span>${c?`<em class="hits">${c}</em>`:""}</a>`; if(f) rows+=snippets(e,fl)});
 tot+=hc;
 const open=f||OPEN.has(pi);
 if(!f&&sectHead(pi)){const s=SECTS[p[4]];h+=`<div class="sect">${s[0]}<span>${s[1]}</span></div>`}
@@ -389,14 +427,23 @@ $("#nav").innerHTML=h?sum+h:`<p class="qsum">没有找到</p>`;
 // 搜索词变了：当前章里有命中就重绘高亮；没有命中或清空了搜索，就去掉旧高亮和跳转框
 if(f!==prevQ){
 const fl=f.toLowerCase();
+$("#side").scrollTop=0;
 if(CUR>=0&&f&&(LT[CUR].includes(fl)||LX[CUR].includes(fl))) chapter(CUR);
 else{clearMarks(); $("#find").classList.remove("show")}
 }
 mark();
 }
+let pendingHit=null;
 $("#nav").addEventListener("click",ev=>{
+const hit=ev.target.closest(".snip");
+if(hit){
+  const {n,hit:index}=hit.dataset;
+  document.body.classList.remove("nav"); updEdge(); $("#q").blur();
+  if(CUR===+n-1){gotoMark(+index);return}
+  pendingHit={n,index:+index}; location.hash="#/"+n; return;
+}
 // 点的就是正在读的那一章：网址不变、不会触发切换，手动收起手机目录
-const a=ev.target.closest(".ep"); if(a&&a.getAttribute("href")===location.hash){document.body.classList.remove("nav"); updEdge(); return}
+const a=ev.target.closest(".ep"); if(a) $("#q").blur(); if(a&&a.getAttribute("href")===location.hash){document.body.classList.remove("nav"); updEdge(); if(Q) gotoMark(0); return}
 const h=ev.target.closest(".part h4"); if(!h) return;
 const el=h.parentNode, pi=+el.dataset.p, o=el.classList.toggle("open");
 o?OPEN.add(pi):OPEN.delete(pi);
@@ -411,8 +458,8 @@ if(!Q && pi>=0 && pi!==lastPart){
 OPEN=new Set([pi]);
 document.querySelectorAll(".part").forEach(el=>el.classList.toggle("open",+el.dataset.p===pi));
 }
-if(pi>=0) lastPart=pi;
-const on=$(".ep.on"); if(on && on.offsetParent) on.scrollIntoView({block:"nearest"});
+if(!Q&&pi>=0) lastPart=pi;
+const on=$(".ep.on"); if(!Q && on && on.offsetParent) on.scrollIntoView({block:"nearest"});
 }
 /* ---------- views ---------- */
 function cover(){
@@ -455,24 +502,27 @@ $("#fpos").textContent=`${MI+1} / ${MK.length}`;
 function findBox(){
 const box=$("#find");
 MK=[...document.querySelectorAll(".chap mark")];
-if(!Q||!MK.length){box.classList.remove("show");return}
+if(!Q||!MK.length){box.classList.remove("show");pendingHit=null;return}
 $("#fterm").textContent=`“${Q}”`; box.classList.add("show");
-setTimeout(()=>gotoMark(0),80);
+const index=pendingHit?.n===B[CUR].n?pendingHit.index:0;
+pendingHit=null;
+gotoMark(index);
 }
-function chapter(i){
+function chapter(i,source=null){
 const prev=B[step(i,-1)], next=B[step(i,1)];
 CUR=i;
-$("#main").innerHTML=chapterHTML(i,Q)+`<div style="max-width:var(--col);margin:0 auto">
+$("#main").innerHTML=chapterHTML(i,Q)+`<div style="max-width:var(--measure,var(--col));margin:0 auto">
 <nav class="pager">
 ${prev?`<a href="#/${prev.n}"><small>上一章</small><span>${esc(split(prev.t).title)}</span></a>`:"<span></span>"}
 ${next?`<a class="nx" href="#/${next.n}"><small>下一章</small><span>${esc(split(next.t).title)}</span></a>`:`<a class="nx" href="#/"><small>全书完</small><span>回到封面</span></a>`}
 </nav></div>`;
-lsSet("sunbook:last",B[i].n);
+if(!source&&!Q) lsSet("sunbook:last",B[i].n);
 document.title=`${SQ(B[i].n)} ${split(B[i].t).title} · 财富自由革命之路`;
 // 回到上次读到的位置；搜索跳转或从笔记跳回时以那个位置为准
-const sp=(Q||JUMP)?0:(+lsGet(posKey(B[i].n))||0), H=document.documentElement;
+const sp=(Q||JUMP||source)?0:(+lsGet(posKey(B[i].n))||0), H=document.documentElement;
 window.scrollTo(0,sp>0&&sp<.98?sp*(H.scrollHeight-H.clientHeight):0); prog(); findBox();
 applyNotes();
+if(source&&!showSource(source)) $(".chap .crumb").append(" · 原文已变化，未能定位划线");
 if(JUMP){const s=document.querySelector(`.hl[data-id="${JUMP}"]`); JUMP=null;
 if(s){s.scrollIntoView({block:"center"}); document.querySelectorAll(`.hl[data-id="${s.dataset.id}"]`).forEach(x=>x.classList.add("flash"))}}
 }
@@ -484,7 +534,11 @@ if(location.hash.startsWith("#/notes")){notesView(); mark(); return}
 const c=location.hash.match(/^#\/c(\d+)$/);
 if(c){const i=ORDER[+c[1]-1]; if(i!=null){location.replace("#/"+B[i].n); return}}
 const m=location.hash.match(/#\/(\d{3})/);
-if(m){const i=parseInt(m[1],10)-1; if(B[i]) chapter(i); else cover()} else cover();
+if(m){const i=parseInt(m[1],10)-1; if(B[i]){
+const source=location.hash.match(/^#\/\d{3}\/p(\d+)\.(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+if(source&&Q) clearFind();
+chapter(i,source);
+} else cover()} else cover();
 mark();
 }
 function printAll(){
@@ -508,7 +562,11 @@ addEventListener("pagehide",savePos);
 document.addEventListener("visibilitychange",()=>{if(document.hidden) savePos()});
 function prog(){const h=document.documentElement, room=h.scrollHeight-h.clientHeight;const p=room>0?h.scrollTop/room:1;$("#prog").style.width=(Math.min(1,Math.max(0,p))*100)+"%";
 // 打印全书时 CUR 不变但正文被替换，避免误记；搜索跳转时停在命中处，不算阅读位置
-if(CUR>=0&&!document.querySelector(".printall")){const n=B[CUR].n; if(!Q){POS=[n,p.toFixed(3)]; clearTimeout(PT); PT=setTimeout(savePos,300)} if(p>=.9) markRead(n)}
+if(CUR>=0&&!Q&&!location.hash.includes("/p")&&!document.querySelector(".printall")){
+  const n=B[CUR].n;
+  POS=[n,p.toFixed(3)]; clearTimeout(PT); PT=setTimeout(savePos,300);
+  if(p>=.9) markRead(n);
+}
 }
 function clearMarks(){
 document.querySelectorAll(".chap mark").forEach(m=>m.replaceWith(...m.childNodes)); MK=[];
@@ -516,8 +574,9 @@ const title=$("#main > .chap h2");
 if(title&&CUR>=0) title.textContent=split(B[CUR].t).title;
 }
 function clearFind(){
-Q=""; $("#q").value=""; $("#find").classList.remove("show");
+clearTimeout(qt); pendingHit=null; Q=""; $("#q").value=""; $("#find").classList.remove("show");
 clearMarks();
+if(CUR>=0&&!location.hash.includes("/p")) lsSet("sunbook:last",B[CUR].n);
 buildNav("");
 }
 $("#fnext").onclick=()=>gotoMark(MI+1);
@@ -526,7 +585,7 @@ $("#fclose").onclick=clearFind;
 addEventListener("keydown",ev=>{
 if(!$("#find").classList.contains("show")) return;
 if(ev.key==="Escape"){clearFind()}
-else if(ev.key==="Enter"&&!/INPUT|TEXTAREA/.test(ev.target.tagName)){ev.preventDefault();gotoMark(ev.shiftKey?MI-1:MI+1)}
+else if(ev.key==="Enter"&&!/INPUT|TEXTAREA|BUTTON|A/.test(ev.target.tagName)){ev.preventDefault();gotoMark(ev.shiftKey?MI-1:MI+1)}
 });
 addEventListener("scroll",prog,{passive:true});
 // 顶栏：下滑收起；电脑上鼠标移到顶部才出现，手机上连续上滑一段或点屏幕顶端出现
@@ -602,15 +661,54 @@ function nextTheme(){const k=lsGet("sunbook:theme","paper"), i=THEMES.findIndex(
 // 字号：在默认字号上加减，范围 -3 到 +6，单位 px
 let FSD=parseInt(lsGet("sunbook:fsd","0"),10)||0;
 function setFsd(d){FSD=Math.max(-3,Math.min(6,d)); document.documentElement.style.setProperty("--fsd",FSD+"px"); $("#fsv").textContent=FSD>0?"+"+FSD:FSD===0?"默认":FSD; lsSet("sunbook:fsd",FSD)}
-setFsd(FSD);
-$("#fsm").onclick=ev=>{ev.stopPropagation(); setFsd(FSD-1)};
-$("#fsp").onclick=ev=>{ev.stopPropagation(); setFsd(FSD+1)};
+const formats={
+  face:["字体",["serif","宋体"],["kai","楷体"],["sans","黑体"]],
+  spacing:["行距",["normal","默认"],["tight","紧凑"],["loose","宽松"]],
+  width:["行宽",["normal","默认"],["narrow","窄"],["wide","宽"]]
+};
+const preferences={...lsJSON("sunbook:layout",{})};
+function applyFormat(){
+  let html="";
+  for(const [key,[label,...choices]] of Object.entries(formats)){
+    const value=choices.some(([v])=>v===preferences[key])?preferences[key]:choices[0][0];
+    document.documentElement.dataset[key]=value;
+    html+=`<fieldset aria-label="${label}"><span>${label}</span>`+choices.map(([v,name])=>
+      `<button data-key="${key}" data-value="${v}" aria-pressed="${v===value}">${name}</button>`).join("")+"</fieldset>";
+  }
+  $("#format").innerHTML=html;
+}
+// 以可见段落为锚点，调整行宽或字号时保留当前读到的段落。
+function reflow(change){
+  const p=[...document.querySelectorAll("#main > .chap .body p")].find(el=>el.getBoundingClientRect().bottom>70);
+  const top=p?.getBoundingClientRect().top;
+  change();
+  if(p&&top<innerHeight) scrollBy(0,p.getBoundingClientRect().top-top);
+  prog();
+}
+$("#format").onclick=ev=>{
+  ev.stopPropagation();
+  const b=ev.target.closest("button"); if(!b) return;
+  const {key,value}=b.dataset;
+  preferences[key]=value;
+  reflow(applyFormat);
+  lsSet("sunbook:layout",JSON.stringify(preferences));
+  if(!ev.detail) $("#format button[data-key="+key+"][aria-pressed=true]").focus();
+};
+$("#resetType").onclick=ev=>{
+  ev.stopPropagation();
+  for(const key of Object.keys(formats)) delete preferences[key];
+  reflow(()=>{applyFormat();setFsd(0)});
+  lsSet("sunbook:layout","{}");
+};
+applyFormat(); setFsd(FSD);
+$("#fsm").onclick=ev=>{ev.stopPropagation(); reflow(()=>setFsd(FSD-1))};
+$("#fsp").onclick=ev=>{ev.stopPropagation(); reflow(()=>setFsd(FSD+1))};
 addEventListener("keydown",ev=>{
 if(/INPUT|TEXTAREA/.test(ev.target.tagName)||ev.metaKey||ev.ctrlKey) return;
 if(ev.key==="t"||ev.key==="T") toggleNav();
 if(ev.key==="d"||ev.key==="D") nextTheme();
-if(ev.key==="="||ev.key==="+") setFsd(FSD+1);
-if(ev.key==="-"||ev.key==="_") setFsd(FSD-1);
+if(ev.key==="="||ev.key==="+") reflow(()=>setFsd(FSD+1));
+if(ev.key==="-"||ev.key==="_") reflow(()=>setFsd(FSD-1));
 if(ev.key==="n"||ev.key==="N") location.hash="#/notes";
 });
 /* ---------- 划线与笔记 ---------- */
@@ -636,7 +734,7 @@ function wrap(p,s,e,x){
 const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT), segs=[]; let pos=0,n;
 while(n=w.nextNode()){const a=Math.max(s,pos),b=Math.min(e,pos+n.length); if(a<b) segs.push([n,a-pos,b-pos]); pos+=n.length}
 segs.forEach(([t,a,b])=>{ if(a>0) t=t.splitText(a); if(b-a<t.length) t.splitText(b-a);
-const sp=document.createElement("span"); sp.className="hl"+(x.note?" has-note":""); sp.dataset.id=x.id;
+const sp=document.createElement("span"); if(x){sp.className="hl"+(x.note?" has-note":""); sp.dataset.id=x.id}else sp.className="sourceHit";
 t.parentNode.insertBefore(sp,t); sp.appendChild(t) });
 }
 // 找到一条划线在当前正文里的位置；文本对不上时按原句重新查找
@@ -773,7 +871,7 @@ g.list.map(x=>`<div class="ni${x.note?" has-note":""}"><blockquote>${esc(x.text)
 $("#main").innerHTML=`<section class="notes">
 <h1>笔记</h1>
 <div class="sub">${NOTES.length?`${gs.length} 章里共 ${NOTES.length} 处划线，其中 ${withNote} 条写了想法。`:"还没有划线。"}笔记只保存在当前浏览器里，换电脑或清理浏览器数据前，记得先导出或备份。</div>
-<div class="acts"><button data-x="md">导出 Markdown</button><button data-x="copy">复制</button><button data-x="bak">备份</button><button data-x="res">恢复备份</button><input type="file" id="resf" accept=".json,application/json" hidden></div>
+<div class="acts"><button data-x="md">导出 Markdown</button><button data-x="obsidian">导出 Obsidian（ZIP）</button><button data-x="copy">复制</button><button data-x="bak">备份</button><button data-x="res">恢复备份</button><input type="file" id="resf" accept=".json,application/json" hidden></div>
 <div class="bakbox" id="bakbox" hidden></div>
 ${h||`<p class="empty">读的时候用鼠标选中一段正文，就可以划线或写下想法。划过的句子会汇总在这里，可以导出成 Markdown。</p>`}
 </section>`;
@@ -787,6 +885,82 @@ g.list.forEach(x=>{ m+=x.text.split("\n").map(l=>"> "+l).join("\n>\n")+"\n\n"; i
 });
 return m;
 }
+// 标准 ZIP（存储模式、UTF-8 文件名），无需网络或第三方库。
+const utf8=new TextEncoder();
+function crc32(bytes){
+  let c=0xffffffff;
+  for(const byte of bytes){
+    c^=byte;
+    for(let bit=0;bit<8;bit++) c=(c>>>1)^((c&1)?0xedb88320:0);
+  }
+  return (c^0xffffffff)>>>0;
+}
+function zipNotes(files){
+  const local=[],directory=[],now=new Date();
+  const date=((now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate();
+  const time=(now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1);
+  let offset=0,dirSize=0;
+  for(const [path,md] of files){
+    const name=utf8.encode(path),data=utf8.encode(md);
+    const header=new Uint8Array(30),h=new DataView(header.buffer);
+    h.setUint32(0,0x04034b50,true); h.setUint16(4,20,true);
+    h.setUint16(6,0x800,true); h.setUint16(10,time,true); h.setUint16(12,date,true);
+    h.setUint32(14,crc32(data),true); h.setUint32(18,data.length,true);
+    h.setUint32(22,data.length,true); h.setUint16(26,name.length,true);
+    const entry=new Uint8Array(46),d=new DataView(entry.buffer);
+    d.setUint32(0,0x02014b50,true); d.setUint16(4,20,true);
+    entry.set(header.subarray(4),6); d.setUint32(42,offset,true);
+    local.push(header,name,data); directory.push(entry,name);
+    offset+=header.length+name.length+data.length;
+    dirSize+=entry.length+name.length;
+  }
+  const end=new Uint8Array(22),e=new DataView(end.buffer);
+  e.setUint32(0,0x06054b50,true);
+  e.setUint16(8,files.length,true); e.setUint16(10,files.length,true);
+  e.setUint32(12,dirSize,true); e.setUint32(16,offset,true);
+  return new Blob([...local,...directory,end],{type:"application/zip"});
+}
+const bookName="财富自由革命之路";
+const bookURL="https://faust-cloud.github.io/sun-wealth-book/#/";
+function sourceLink(x,ps){
+  const segments=locate(x,ps);
+  if(!segments?.length) return `[打开本章](${bookURL}${x.n})（原文已修订，未能定位）`;
+  const [first,start]=segments[0], [last,,end]=segments[segments.length-1];
+  const coords=[ps.indexOf(first),start,ps.indexOf(last),end,crc32(utf8.encode(x.text))];
+  return `[回到原文](${bookURL}${x.n}/p${coords.join(".")})`;
+}
+function obsidianFiles(){
+  const groups=grouped(), files=[];
+  const home=bookName+" · 读书笔记";
+  let index=`---\ntags: [读书笔记, 财富自由革命之路]\n---\n\n# ${bookName}\n\n[在线阅读](${bookURL}) · ${groups.length} 章 · ${NOTES.length} 处划线\n\n`;
+  for(const g of groups){
+    const title=split(g.e.t).title, number=SQ(g.n);
+    const safe=Array.from(title.replace(/[\\/:*?"<>|#^[\]]/g," ").replace(/\s+/g," ").trim()).slice(0,42).join("");
+    const name=bookName+" "+number.padStart(3,"0")+" "+safe;
+    const ps=paras(g.e.x).map(textContent=>({textContent}));
+    index+=`- [[${name}]] · ${g.list.length} 处\n`;
+    let md=`---\ntags: [读书笔记, 财富自由革命之路]\n来源: "${bookURL}${g.n}"\n原始期号: "${g.n}"\n---\n\n# 第 ${number} 章　${title}\n\n[[${home}|全书笔记]] · [阅读本章](${bookURL}${g.n})\n`;
+    g.list.forEach((x,i)=>{
+      md+=`\n## 摘录 ${i+1}\n\n`+x.text.split("\n").map(l=>"> "+l).join("\n")+"\n\n";
+      if(x.note) md+="**我的想法**\n\n"+x.note+"\n\n";
+      md+=sourceLink(x,ps)+" · "+fmtd(x.t)+"\n";
+    });
+    files.push([bookName+"/"+name+".md",md]);
+  }
+  files.unshift([bookName+"/"+home+".md",index]);
+  return files;
+}
+// 回链仅携带章节、段落、偏移和校验值，不携带笔记或划线正文。
+function showSource(match){
+  const [p,s,p2,e,check]=match.slice(1).map(Number), ps=bodyPs();
+  if(!ps[p]||!ps[p2]||p2<p||s>ps[p].textContent.length||e>ps[p2].textContent.length) return false;
+  const parts=ps.slice(p,p2+1).map((el,i)=>el.textContent.slice(i?0:s,p+i===p2?e:undefined));
+  if(crc32(utf8.encode(parts.join("\n")))!==check) return false;
+  for(let i=p;i<=p2;i++) wrap(ps[i],i===p?s:0,i===p2?e:ps[i].textContent.length,null);
+  const first=$(".sourceHit");
+  first?.scrollIntoView({block:"center"});
+  return !!first;
+}
 function download(name,text,type){
 const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name;
 document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove()},800);
@@ -798,6 +972,12 @@ const d=b.dataset;
 if(d.go){const x=NOTES.find(z=>z.id===d.go); if(x){JUMP=x.id; location.hash="#/"+x.n}}
 else if(d.ed){LR=b.getBoundingClientRect(); editNote(d.ed)}
 else if(d.del){if(confirm("删除这条划线？")) delNote(d.del)}
+else if(d.x==="obsidian"){
+  if(!NOTES.length) return flashBtn(b,"还没有划线");
+  download(bookName+"-Obsidian-"+fmtd(Date.now())+".zip",zipNotes(obsidianFiles()),"application/zip");
+  const bx=$("#bakbox"); bx.hidden=false;
+  bx.textContent="解压后将整个文件夹放入 Obsidian 仓库，打开「财富自由革命之路 · 读书笔记」即可。换设备恢复划线请另存 JSON 备份。";
+}
 else if(d.x==="md"){ if(!NOTES.length) return flashBtn(b,"还没有划线"); download(`财富自由革命之路-笔记-${fmtd(Date.now())}.md`,toMD(),"text/markdown;charset=utf-8") }
 else if(d.x==="copy"){ if(!NOTES.length) return flashBtn(b,"还没有划线"); navigator.clipboard.writeText(toMD()).then(()=>flashBtn(b,"已复制"),()=>flashBtn(b,"复制失败")) }
 else if(d.x==="bak"){
@@ -877,7 +1057,12 @@ ev.preventDefault();
 const fresh=ev.target.value.trim()!==Q;
 if(fresh){clearTimeout(qt); buildNav(ev.target.value)}
 if(!Q) return;
-if(CUR>=0&&MK.length){if(!fresh) gotoMark(ev.shiftKey?MI-1:MI+1); return}
+if(CUR>=0&&MK.length){
+  if(mobile()&&document.body.classList.contains("nav")){
+    document.body.classList.remove("nav");updEdge();ev.target.blur();gotoMark(MI);
+  } else if(!fresh) gotoMark(ev.shiftKey?MI-1:MI+1);
+  return;
+}
 const a=$("#nav .ep"); if(a){ev.target.blur(); location.hash=a.getAttribute("href")}
 });
 buildNav(); route();
