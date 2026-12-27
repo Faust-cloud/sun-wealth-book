@@ -51,6 +51,7 @@ test('activation cleans up only this app and preserves offline use', async t => 
 });
 const prefix = 'sunbook-v';
 async function restore(p,note='old',extra={}) {
+  await p.click('.acts summary');
   await p.click('[data-x=res]');
   await p.fill('#restxt',JSON.stringify({v:2,notes:[{id:'abc',n:'001',text:'测试',note,t:1000,...extra}]}));
   await p.click('[data-x=respaste]');
@@ -75,6 +76,7 @@ test('failed restore cannot report success or change the list',async t=>{
 });
 test('tag searches give navigable hits',async t=>{
   const p=await openApp(t);
+  await p.click('#menu');
   await p.fill('#q','马东推荐');
   await p.press('#q','Enter');
   assert.match(await p.innerText('.qsum'),/1 章，共 1 处/);
@@ -166,11 +168,13 @@ test('offline ZIP contains linked chapter notes and portable cross-paragraph anc
     const ps=paras(BOOK[+n-1].x),s=3,e=6;
     return {id:'test'+i,n,t:1500000000000,p:0,s,p2:1,e,text:ps[0].slice(s)+'\n'+ps[1].slice(0,e),note:'想法 '+i+' [[知识]]'};
   }));
+  await p.click('.acts summary');
   await p.click('[data-x=res]');
   await p.fill('#restxt',JSON.stringify({v:2,notes:items}));
   await p.click('[data-x=respaste]');
   await p.context().setOffline(true);
   const wait=p.waitForEvent('download');
+  await p.click('.acts summary');
   await p.click('[data-x=obsidian]');
   const download=await wait;
   const {execFileSync}=require('node:child_process');
@@ -219,7 +223,7 @@ test('cover distinguishes first visit, resume and next chapter in book order',as
   assert.equal(await p.innerText('.begin'),'开始阅读');
   assert.equal(await p.locator('details[open]').count(),0);
   assert.equal(await p.locator('details a').count(),145);
-  await p.tap('details summary');
+  await p.tap('.cover details summary');
   assert.ok(await p.isVisible('details a'));
   await p.evaluate(()=>{
     localStorage['sunbook:last']='088';
@@ -239,20 +243,19 @@ test('cover distinguishes first visit, resume and next chapter in book order',as
   assert.equal(await p.getAttribute('.begin','href'),'#/018');
   assert.equal(await p.innerText('.begin'),'阅读下一章');
 });
-test('tap toggles tools, text selection and annotation do not, seek saves position',async t=>{
+test('tap toggles tools, scrolling saves the position and selection still works',async t=>{
   const p=await phone(t,'#/088');
   await p.touchscreen.tap(180,320);
   await p.waitForSelector('body.barhide');
   await p.touchscreen.tap(180,320);
   await p.waitForSelector('body:not(.barhide)');
-  await p.tap('#statusBtn');
-  await p.waitForSelector('#seek');
-  await p.evaluate(()=>{
-    const range=document.querySelector('#seek');
-    range.value=630;range.dispatchEvent(new Event('input'));
-  });
-  await p.waitForFunction(()=>document.querySelector('#statusBtn').textContent.startsWith('63%'));
-  await p.tap('#statusBtn');
+  assert.equal(await p.locator('#foot,#statusBtn,#seek,#searchBtn').count(),0);
+  assert.equal(await p.locator('.bar .ico').count(),3);
+  await p.evaluate(()=>scrollTo(0,(document.documentElement.scrollHeight-innerHeight)*.63));
+  await p.waitForSelector('body.barhide');
+  await p.waitForFunction(()=>Math.abs(parseFloat(document.querySelector('#prog').style.width)-63)<.2);
+  await p.touchscreen.tap(180,320);
+  await p.waitForSelector('body:not(.barhide)');
   await p.waitForFunction(()=>Math.abs(+localStorage['sunbook:pos:088']-.63)<.002);
   await p.evaluate(()=>{
     const el=[...document.querySelectorAll('.body p')].find(el=>el.getBoundingClientRect().bottom>160);
@@ -276,7 +279,7 @@ test('mobile drawer centers chapter and search stays pinned',async t=>{
   await p.evaluate(()=>document.querySelector('#side').scrollTop=0);
   await p.tap('#locate');
   await centered();
-  await p.tap('#searchBtn');
+  await p.tap('#q');
   await p.fill('#q','自由');
   await p.waitForSelector('.snip');
   await p.evaluate(()=>document.querySelector('#side').scrollTop=600);
@@ -285,8 +288,13 @@ test('mobile drawer centers chapter and search stays pinned',async t=>{
   await centered();
   assert.equal(await p.inputValue('#q'),'');
 });
-test('gestures are opt-in and respect the edges, wake lock releases on leaving a chapter',async t=>{
+test('retired gestures stay inactive even with old preferences, wake lock moves to advanced',async t=>{
   const p=await phone(t,'#/088');
+  await p.evaluate(()=>{
+    localStorage['sunbook:swipe']='1';
+    localStorage['sunbook:doubleTop']='1';
+  });
+  await p.reload();
   await p.evaluate(()=>{
     window.locks=0;
     Object.defineProperty(navigator,'wakeLock',{value:{request:async()=>{
@@ -294,32 +302,44 @@ test('gestures are opt-in and respect the edges, wake lock releases on leaving a
       return {release:async()=>window.locks--,addEventListener(){}};
     }}});
     document.querySelector('#awake').closest('label').hidden=false;
-    window.testSwipe=(x,y)=>{
-      const el=document.querySelector('.body p');
-      for(const [type,point] of [['touchstart',x],['touchend',y]]){
-        const touch=new Touch({identifier:1,target:el,clientX:point,clientY:350});
-        el.dispatchEvent(new TouchEvent(type,{bubbles:true,touches:type==='touchstart'?[touch]:[],changedTouches:[touch]}));
-      }
-    };
-    window.testSwipe(310,90);
   });
-  assert.ok(p.url().endsWith('#/088'));
   await p.tap('#morebtn');
-  for(const id of ['swipe','doubleTop','awake']){
-    assert.equal(await p.isChecked('#'+id),false);
-    await p.check('#'+id);
-  }
+  assert.equal(await p.locator('#swipe,#doubleTop').count(),0);
+  assert.ok(!await p.isVisible('#awake'));
+  await p.tap('#advanced summary');
+  await p.check('#awake');
   await p.tap('#morebtn');
   await p.waitForFunction(()=>window.locks===1);
-  await p.evaluate(()=>window.testSwipe(12,180));
-  assert.ok(p.url().endsWith('#/088'));
-  await p.evaluate(()=>window.testSwipe(310,90));
-  await p.waitForFunction(()=>location.hash==='#/089'&&CUR===88);
-  await p.evaluate(()=>scrollTo(0,600));
+  await p.evaluate(()=>{
+    const el=document.querySelector('.body p');
+    for(const [type,x] of [['touchstart',310],['touchend',90]]){
+      const touch=new Touch({identifier:1,target:el,clientX:x,clientY:350});
+      el.dispatchEvent(new TouchEvent(type,{bubbles:true,touches:type==='touchstart'?[touch]:[],changedTouches:[touch]}));
+    }
+    scrollTo(0,600);
+  });
   await p.waitForSelector('body.barhide');
   await p.touchscreen.tap(190,300);
   await p.touchscreen.tap(190,300);
-  await p.waitForFunction(()=>scrollY===0);
+  assert.equal(await p.evaluate(()=>scrollY),600);
+  assert.ok(p.url().endsWith('#/088'));
+  await p.touchscreen.tap(190,300);
   await p.tap('#notesbtn');
   await p.waitForFunction(()=>window.locks===0);
+  assert.equal(await p.isVisible('[data-x=obsidian]'),false);
+  await p.tap('.acts summary');
+  assert.ok(await p.isVisible('[data-x=obsidian]'));
+});
+test('desktop starts with a quiet page, remembers sidebar choice and follows book order',async t=>{
+  const p=await openApp(t,'#/007');
+  assert.equal(await p.getAttribute('#menu','aria-expanded'),'false');
+  assert.doesNotMatch(await p.innerText('.pager'),/分钟/);
+  await p.click('#menu');
+  await p.waitForSelector('#q');
+  await p.reload();
+  assert.equal(await p.getAttribute('#menu','aria-expanded'),'true');
+  await p.click('.pager .nx');
+  await p.waitForURL('**/#/018');
+  await p.waitForFunction(()=>CUR===17);
+  assert.equal(await p.getAttribute('.pager a:first-child','href'),'#/007');
 });
