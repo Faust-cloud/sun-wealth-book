@@ -207,3 +207,119 @@ test('all chapters export as unique files with valid index links and no extra pa
   });
   assert.deepEqual(stats,[145,145,true]);
 });
+async function phone(t,hash='') {
+  const p=await browser.newPage({locale:'zh-CN',viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  t.after(()=>p.close());
+  p.setDefaultTimeout(5000);
+  await p.goto(url+hash);
+  return p;
+}
+test('cover distinguishes first visit, resume and next chapter in book order',async t=>{
+  const p=await phone(t);
+  assert.equal(await p.innerText('.begin'),'开始阅读');
+  assert.equal(await p.locator('details[open]').count(),0);
+  assert.equal(await p.locator('details a').count(),145);
+  await p.tap('details summary');
+  assert.ok(await p.isVisible('details a'));
+  await p.evaluate(()=>{
+    localStorage['sunbook:last']='088';
+    localStorage['sunbook:pos:088']='0.42';
+    localStorage['sunbook:read']='["001","002"]';
+  });
+  await p.reload();
+  assert.match(await p.innerText('.resume'),/第 76 章.*创造一个新世界/);
+  assert.match(await p.innerText('.resume'),/42%/);
+  assert.match(await p.innerText('.cover'),/2 \/ 145/);
+  await p.tap('.begin');
+  await p.waitForSelector('.chap');
+  await p.waitForFunction(()=>Math.abs(scrollY/(document.documentElement.scrollHeight-innerHeight)-.42)<.01);
+  await p.evaluate(()=>{localStorage['sunbook:last']='007';localStorage['sunbook:pos:007']='1'});
+  await p.goto(url+'#/');
+  await p.waitForSelector('.begin');
+  assert.equal(await p.getAttribute('.begin','href'),'#/018');
+  assert.equal(await p.innerText('.begin'),'阅读下一章');
+});
+test('tap toggles tools, text selection and annotation do not, seek saves position',async t=>{
+  const p=await phone(t,'#/088');
+  await p.touchscreen.tap(180,320);
+  await p.waitForSelector('body.barhide');
+  await p.touchscreen.tap(180,320);
+  await p.waitForSelector('body:not(.barhide)');
+  await p.tap('#statusBtn');
+  await p.waitForSelector('#seek');
+  await p.evaluate(()=>{
+    const range=document.querySelector('#seek');
+    range.value=630;range.dispatchEvent(new Event('input'));
+  });
+  await p.waitForFunction(()=>document.querySelector('#statusBtn').textContent.startsWith('63%'));
+  await p.tap('#statusBtn');
+  await p.waitForFunction(()=>Math.abs(+localStorage['sunbook:pos:088']-.63)<.002);
+  await p.evaluate(()=>{
+    const el=[...document.querySelectorAll('.body p')].find(el=>el.getBoundingClientRect().bottom>160);
+    const range=document.createRange(); range.selectNodeContents(el);
+    getSelection().removeAllRanges();getSelection().addRange(range);
+    el.click();
+  });
+  await p.waitForSelector('.pop.show');
+  await p.tap('[data-a=hl]');
+  assert.equal(await p.locator('.hl').count(),1);
+  assert.ok(!await p.evaluate(()=>document.body.classList.contains('barhide')));
+});
+test('mobile drawer centers chapter and search stays pinned',async t=>{
+  const p=await phone(t,'#/088');
+  await p.tap('#menu');
+  const centered=async()=>p.waitForFunction(()=>{
+    const r=document.querySelector('.ep.on')?.getBoundingClientRect();
+    return r&&Math.abs(r.top+r.height/2-(innerHeight+48)/2)<5;
+  });
+  await centered();
+  await p.evaluate(()=>document.querySelector('#side').scrollTop=0);
+  await p.tap('#locate');
+  await centered();
+  await p.tap('#searchBtn');
+  await p.fill('#q','自由');
+  await p.waitForSelector('.snip');
+  await p.evaluate(()=>document.querySelector('#side').scrollTop=600);
+  await p.waitForFunction(()=>document.querySelector('#q').getBoundingClientRect().top>=48);
+  await p.tap('#locate');
+  await centered();
+  assert.equal(await p.inputValue('#q'),'');
+});
+test('gestures are opt-in and respect the edges, wake lock releases on leaving a chapter',async t=>{
+  const p=await phone(t,'#/088');
+  await p.evaluate(()=>{
+    window.locks=0;
+    Object.defineProperty(navigator,'wakeLock',{value:{request:async()=>{
+      window.locks++;
+      return {release:async()=>window.locks--,addEventListener(){}};
+    }}});
+    document.querySelector('#awake').closest('label').hidden=false;
+    window.testSwipe=(x,y)=>{
+      const el=document.querySelector('.body p');
+      for(const [type,point] of [['touchstart',x],['touchend',y]]){
+        const touch=new Touch({identifier:1,target:el,clientX:point,clientY:350});
+        el.dispatchEvent(new TouchEvent(type,{bubbles:true,touches:type==='touchstart'?[touch]:[],changedTouches:[touch]}));
+      }
+    };
+    window.testSwipe(310,90);
+  });
+  assert.ok(p.url().endsWith('#/088'));
+  await p.tap('#morebtn');
+  for(const id of ['swipe','doubleTop','awake']){
+    assert.equal(await p.isChecked('#'+id),false);
+    await p.check('#'+id);
+  }
+  await p.tap('#morebtn');
+  await p.waitForFunction(()=>window.locks===1);
+  await p.evaluate(()=>window.testSwipe(12,180));
+  assert.ok(p.url().endsWith('#/088'));
+  await p.evaluate(()=>window.testSwipe(310,90));
+  await p.waitForFunction(()=>location.hash==='#/089'&&CUR===88);
+  await p.evaluate(()=>scrollTo(0,600));
+  await p.waitForSelector('body.barhide');
+  await p.touchscreen.tap(190,300);
+  await p.touchscreen.tap(190,300);
+  await p.waitForFunction(()=>scrollY===0);
+  await p.tap('#notesbtn');
+  await p.waitForFunction(()=>window.locks===0);
+});
